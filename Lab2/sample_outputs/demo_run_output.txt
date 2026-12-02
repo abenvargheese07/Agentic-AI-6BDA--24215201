@@ -1,0 +1,68 @@
+# =============================================================================
+# Generated in offline --mock verification mode (no external API calls made).
+# To run against a live OpenAI-compatible API, configure .env and execute:
+#   python -m src.cli --mode demo
+# =============================================================================
+
+======================================================================
+BDA403-6N Lab 2 Demo Run — OFFLINE MOCK MODE (--mock)
+Model: gpt-4o-mini | Key: mock-...0000
+======================================================================
+
+[Part 1] Single-Turn Chat Completions (Stateless)
+
+--- Single Query 1 ---
+User: Explain the bias-variance tradeoff in Random Forests vs. Gradient Boosting.
+Assistant (gpt-4o-mini (mock), 726 tokens):
+1. **Core Intuition** — Random Forests reduce variance by averaging parallel deep trees; Gradient Boosting reduces bias by fitting shallow trees sequentially.
+2. **Formal Concept** — Bagging lowers $\text{Var}(\bar{f})$; Boosting updates $F_m(x) = F_{m-1}(x) + \eta h_m(x)$.
+3. **Common Pitfall** — Setting `learning_rate` too high without early stopping.
+4. **Viva Check** — How does `max_depth` affect bias vs. variance?
+
+--- Single Query 2 ---
+User: My binary classifier got 98% accuracy on the test set. Is it ready for production?
+Assistant (gpt-4o-mini (mock), 673 tokens):
+Assumption: binary classification could have severe class imbalance.
+Clarifying Questions:
+1. What is the minority class prevalence in your dataset?
+2. Have you checked Precision, Recall, F1, and PR-AUC?
+
+======================================================================
+[Part 2] Multi-Turn Conversation with Sliding-Window Memory
+
+--- Turn 1 ---
+User: Why does calling StandardScaler().fit_transform(X) before train_test_split cause data leakage?
+Assistant (696 tokens):
+1. **Core Intuition** — Calling `StandardScaler().fit_transform(X)` before `train_test_split` causes train-test data leakage.
+2. **Common Pitfall** — Global scaling leaks test mean and standard deviation.
+3. **Viva Check** — Why must `Pipeline` wrap both scaling and classification?
+
+--- Turn 2 ---
+User: Give me a follow-up Python Pipeline code example to fix that earlier leakage bug.
+Assistant (859 tokens):
+[Continuing from your previous turn: 'Why does calling StandardScaler().fit_transform(X) before train_test_s...']
+1. **Core Intuition** — Keeping the same preprocessing pipeline inside `cross_val_score` ensures test folds never influence training statistics.
+2. **Runnable Python Snippet**
+```python
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+pipe = make_pipeline(StandardScaler(), LogisticRegression())
+```
+3. **Viva Check** — What happens if you fit PCA before splitting?
+
+--- Turn 3 ---
+User: Ask me one viva question based on our earlier discussion.
+Assistant (937 tokens):
+[Memory Check — Turn 3, building on 'Give me a follow-up Python Pipeline code example to fix that earlier l...']
+Viva Question: Why does fitting `StandardScaler` inside each CV fold prevent optimistic accuracy bias? State your reasoning in 2 sentences.
+
+Memory Stats: {'active_messages': 7, 'active_history_messages': 6, 'max_turns': 10, 'total_turns_completed': 3, 'estimated_context_tokens': 937, 'prompt_tokens': 2216, 'completion_tokens': 276, 'total_tokens': 2492}
+
+======================================================================
+[Part 3] Exception Handling Demonstration
+Caught expected InvalidInputError: Prompt cannot be empty. Please enter a question.
+Caught expected Auth Error wrapper: Authentication failed (401): verify your OPENAI_API_KEY and provider settings.
+Caught expected Rate Limit wrapper (after retry): Rate limit exceeded (429) after retries. Wait briefly or check API quota.
+
+Demo completed successfully.
