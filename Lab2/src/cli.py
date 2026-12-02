@@ -35,8 +35,8 @@ class MockOpenAIClient:
         self,
         model: str,
         messages: list[dict[str, str]],
-        temperature: float = 0.4,
-        max_tokens: int = 700,
+        temperature: float = 0.2,
+        max_tokens: int = 1200,
     ) -> Any:
         user_messages = [m["content"] for m in messages if m["role"] == "user"]
         latest = user_messages[-1] if user_messages else ""
@@ -74,57 +74,51 @@ class MockOpenAIClient:
         lower = latest.lower()
         if history:
             prior_topic = history[-1][:70]
-            if "quiz" in lower or "question" in lower or "viva" in lower:
+            if "signal check" in lower or "doors open" in lower or "verify" in lower:
                 return (
-                    f"[Memory Check — Turn {len(history) + 1}, building on '{prior_topic}...']\n"
-                    "Viva Question: Why does fitting `StandardScaler` inside each CV fold prevent "
-                    "optimistic accuracy bias? State your reasoning in 2 sentences."
+                    f"[Soundcheck Verification — Turn {len(history) + 1}, following '{prior_topic}...']\n"
+                    "1. **Quick Fix** — Confirm preamp sits cleanly at -18 dBFS nominal before saving the M32 scene.\n"
+                    "2. **Parameter Adjustments** — Keep 60 Hz flat (0 dB), HPF at 32 Hz, and -5 dB cut at 300 Hz (Q 2.2).\n"
+                    "3. **Signal Check** — Have the drummer play solid kick hits; verify zero red clip LEDs and tight PA punch."
                 )
-            if "follow-up" in lower or "earlier" in lower or "example" in lower or "code" in lower:
+            if "hpf" in lower or "mid-cut" in lower or "after resetting" in lower or "eq" in lower:
                 return (
                     f"[Continuing from your previous turn: '{prior_topic}...']\n"
-                    "1. **Core Intuition** — Keeping the same preprocessing pipeline inside "
-                    "`cross_val_score` ensures test folds never influence training statistics.\n"
-                    "2. **Runnable Python Snippet**\n"
-                    "```python\n"
-                    "from sklearn.pipeline import make_pipeline\n"
-                    "from sklearn.preprocessing import StandardScaler\n"
-                    "from sklearn.linear_model import LogisticRegression\n"
-                    "pipe = make_pipeline(StandardScaler(), LogisticRegression())\n"
-                    "```\n"
-                    "3. **Viva Check** — What happens if you fit PCA before splitting?"
+                    "1. **Quick Fix** — With preamp gain pulled back to -18 dBFS nominal, clear sub-rumble and low-mid boxiness.\n"
+                    "2. **Parameter Adjustments** — Gain: -18 dBFS nominal | HPF: 30-35 Hz | Frequency: 280-350 Hz | Q: 2.2 | dB: -4 to -6 dB cut.\n"
+                    "3. **Signal Check** — Listen in FOH mains for tight kick attack without sub flabbiness."
                 )
 
-        if "bias" in lower or "variance" in lower or "random forest" in lower:
+        if "python" in lower or "script" in lower or "wav" in lower or "mp3" in lower:
             return (
-                "1. **Core Intuition** — Random Forests reduce variance by averaging parallel "
-                "deep trees; Gradient Boosting reduces bias by fitting shallow trees sequentially.\n"
-                "2. **Formal Concept** — Bagging lowers $\\text{Var}(\\bar{f})$; Boosting updates "
-                "$F_m(x) = F_{m-1}(x) + \\eta h_m(x)$.\n"
-                "3. **Common Pitfall** — Setting `learning_rate` too high without early stopping.\n"
-                "4. **Viva Check** — How does `max_depth` affect bias vs. variance?"
+                "I am scoped strictly to live sound gain staging, PA/monitor troubleshooting, "
+                "and console EQ—I cannot write Python scripts or organize audio files. Share a live channel issue anytime."
             )
 
-        if "leakage" in lower or "standardscaler" in lower or "train_test_split" in lower:
+        if "beta 52a" in lower or "m32" in lower or "+10 db" in lower or "clipping" in lower:
             return (
-                "1. **Core Intuition** — Calling `StandardScaler().fit_transform(X)` before "
-                "`train_test_split` causes train-test data leakage.\n"
-                "2. **Common Pitfall** — Global scaling leaks test mean and standard deviation.\n"
-                "3. **Viva Check** — Why must `Pipeline` wrap both scaling and classification?"
+                "1. **Quick Fix** — Do NOT push 60 Hz higher or add heavy compression. Drop M32 preamp gain immediately and flatten the +10 dB boost to 0 dB.\n"
+                "2. **Parameter Adjustments** — Gain: trim until kick averages -18 dBFS nominal (-10 dBFS peaks) | HPF: 30-35 Hz | Frequency: 300 Hz | Q: 2.2 | dB: -5 dB cut.\n"
+                "3. **Signal Check** — Verify zero red clip LEDs on the Midas M32 strip and clean sub response."
             )
 
-        if "accuracy" in lower or "98%" in lower or "imbalanced" in lower:
+        if "sm58" in lower or "x32" in lower or "300-400" in lower or "-6 dbfs" in lower:
             return (
-                "Assumption: binary classification could have severe class imbalance.\n"
-                "Clarifying Questions:\n"
-                "1. What is the minority class prevalence in your dataset?\n"
-                "2. Have you checked Precision, Recall, F1, and PR-AUC?"
+                "1. **Quick Fix** — Pull the Behringer X32 channel preamp gain down immediately before cutting EQ to stop wedge overload.\n"
+                "2. **Parameter Adjustments** — Gain: reduce 6-10 dB to hit -18 dBFS nominal | HPF: 100-120 Hz | Frequency: 350 Hz | Q: 5.0 | dB: -4 to -6 dB cut.\n"
+                "3. **Signal Check** — Test a strong vocal phrase at -18 dBFS and nudge the wedge send +2 dB briefly to confirm feedback margin."
+            )
+
+        if "muddy" in lower or "feeding back" in lower or "what eq" in lower:
+            return (
+                "Before I give gain or EQ numbers, what microphone is the vocalist using, "
+                "and which console and monitoring setup (FOH mains, floor wedges, or IEMs) are you running?"
             )
 
         return (
-            "1. **Core Intuition** — Agents combine an LLM reasoning core with memory and tools.\n"
-            "2. **Common Pitfall** — Sending unbounded chat history increases token cost and drift.\n"
-            "3. **Viva Check** — What is the role of the `system` message in Chat Completions?"
+            "1. **Quick Fix** — Restore -18 dBFS nominal preamp headroom before applying subtractive channel PEQ.\n"
+            "2. **Parameter Adjustments** — Gain: -18 dBFS nominal | HPF: source-appropriate | Frequency: notch ringing band | Q: 4.5 | dB: -4 dB.\n"
+            "3. **Signal Check** — Confirm clean headroom on the channel meter and stable acoustic margin."
         )
 
 
@@ -134,6 +128,7 @@ def build_assistant(mock: bool = False, max_turns: int = 10) -> ChatAssistant:
         cfg = APIConfig(
             api_key="mock-key-0000",
             model="gpt-4o-mini",
+            temperature=0.2,
             provider="mock",
             max_retries=1,
         )
@@ -173,8 +168,8 @@ def run_demo(assistant: ChatAssistant, is_mock: bool) -> int:
     # Part A: Single-turn queries
     print("\n[Part 1] Single-Turn Chat Completions (Stateless)")
     single_queries = [
-        "Explain the bias-variance tradeoff in Random Forests vs. Gradient Boosting.",
-        "My binary classifier got 98% accuracy on the test set. Is it ready for production?",
+        "My vocals sound muddy and keep feeding back during soundcheck. What EQ settings should I apply right now?",
+        "Lead vocal on a Shure SM58 into a Behringer X32 peaking at -6 dBFS with 300-400 Hz wedge ringing. How do I fix it?",
     ]
     for idx, query in enumerate(single_queries, start=1):
         resp = assistant.single_turn(query)
@@ -186,12 +181,12 @@ def run_demo(assistant: ChatAssistant, is_mock: bool) -> int:
 
     # Part B: Multi-turn conversation with memory
     print("\n" + "=" * 70)
-    print("[Part 2] Multi-Turn Conversation with Sliding-Window Memory")
+    print("[Part 2] Multi-Turn Soundcheck Session with Sliding-Window Memory")
     assistant.reset_memory()
     turns = [
-        "Why does calling StandardScaler().fit_transform(X) before train_test_split cause data leakage?",
-        "Give me a follow-up Python Pipeline code example to fix that earlier leakage bug.",
-        "Ask me one viva question based on our earlier discussion.",
+        "I am running a Shure Beta 52A on kick drum into a Midas M32 for FOH. My preamp is clipping red and I boosted 60 Hz by +10 dB, but the PA sounds distorted.",
+        "After resetting the preamp gain to -18 dBFS nominal, what HPF and mid-cut EQ parameters should I apply on that kick channel?",
+        "Give me a fast post-edit signal check to verify before doors open.",
     ]
     for turn_prompt in turns:
         resp = assistant.chat(turn_prompt)
@@ -228,7 +223,7 @@ def run_demo(assistant: ChatAssistant, is_mock: bool) -> int:
 def run_interactive_chat(assistant: ChatAssistant) -> int:
     """Start an interactive terminal REPL supporting memory inspection and reset commands."""
     print("=" * 65)
-    print("DataMentor AI — Interactive Multi-Turn Assistant (Lab 2)")
+    print("Live Sound Troubleshooter — Interactive Multi-Turn Assistant (Lab 2)")
     print(f"Provider: {assistant.config.provider} | Model: {assistant.config.model}")
     print("Commands: /help, /history, /stats, /reset, /save <file>, /exit")
     print("=" * 65)
@@ -244,7 +239,7 @@ def run_interactive_chat(assistant: ChatAssistant) -> int:
             continue
 
         if user_input.lower() in {"/exit", "/quit"}:
-            print("Goodbye! Keep practicing for your viva.")
+            print("Goodbye! Keep your preamps at -18 dBFS nominal.")
             return 0
         if user_input.lower() == "/help":
             print("Commands: /history (view turns), /stats (tokens), /reset (clear memory), /save <path>, /exit")
@@ -270,7 +265,7 @@ def run_interactive_chat(assistant: ChatAssistant) -> int:
 
         try:
             resp = assistant.chat(user_input)
-            print(f"\nDataMentor AI (Turn {resp.turn_number} | {resp.total_tokens} tok | {resp.latency_seconds}s) >")
+            print(f"\nLive Sound Troubleshooter (Turn {resp.turn_number} | {resp.total_tokens} tok | {resp.latency_seconds}s) >")
             print(resp.content)
         except AssistantError as exc:
             print(f"[Assistant Error] {exc}", file=sys.stderr)

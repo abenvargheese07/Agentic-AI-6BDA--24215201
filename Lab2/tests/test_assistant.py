@@ -142,23 +142,28 @@ def test_load_api_config_rejects_invalid_temperature(monkeypatch, tmp_path: Path
 
 
 def test_memory_pins_system_prompt_and_trims_sliding_window():
-    mem = ConversationMemory(system_prompt="You are DataMentor AI.", max_turns=2)
+    mem = ConversationMemory(
+        system_prompt="You are Live Sound Gain-Staging & EQ Troubleshooter.", max_turns=2
+    )
     for i in range(1, 5):
-        mem.add_user_message(f"question {i}")
-        mem.add_assistant_message(f"answer {i}")
+        mem.add_user_message(f"channel check {i}")
+        mem.add_assistant_message(f"eq adjustment {i}")
 
     messages = mem.get_messages()
     assert len(messages) == 5  # 1 system + 2*2 turns
-    assert messages[0] == {"role": "system", "content": "You are DataMentor AI."}
-    assert messages[1]["content"] == "question 3"
-    assert messages[-1]["content"] == "answer 4"
+    assert messages[0] == {
+        "role": "system",
+        "content": "You are Live Sound Gain-Staging & EQ Troubleshooter.",
+    }
+    assert messages[1]["content"] == "channel check 3"
+    assert messages[-1]["content"] == "eq adjustment 4"
     assert mem.total_turns_completed == 4
 
 
 def test_memory_export_and_import_roundtrip(tmp_path: Path):
-    mem = ConversationMemory(system_prompt="Persona v2", max_turns=5)
-    mem.add_user_message("Explain PCA")
-    mem.add_assistant_message("PCA finds orthogonal axes of maximum variance.")
+    mem = ConversationMemory(system_prompt="FOH Persona v2", max_turns=5)
+    mem.add_user_message("SM58 on X32 ringing at 350 Hz")
+    mem.add_assistant_message("Trim preamp to -18 dBFS and cut 350 Hz by -4 dB.")
     mem.record_usage(prompt_tokens=20, completion_tokens=10, total_tokens=30)
 
     out_file = mem.export_json(tmp_path / "transcript.json")
@@ -176,21 +181,25 @@ def test_memory_export_and_import_roundtrip(tmp_path: Path):
 
 def test_loads_lab1_v2_persona_by_default():
     prompt = load_default_system_prompt()
-    assert "DataMentor AI" in prompt
-    assert "Viva Check" in prompt
+    assert "Live Sound Gain-Staging & EQ Troubleshooter" in prompt
+    assert "-18 dBFS" in prompt
 
 
 def test_single_turn_does_not_mutate_memory():
     client = MagicMock()
-    client.chat.completions.create.return_value = _fake_completion("Bias-variance summary.")
+    client.chat.completions.create.return_value = _fake_completion(
+        "Trim X32 preamp to -18 dBFS and cut 350 Hz."
+    )
 
     assistant = ChatAssistant(
         config=APIConfig(api_key="sk-test-12345678", model="gpt-4o-mini"),
         client=client,
     )
-    resp = assistant.single_turn("Explain bias-variance tradeoff.")
+    resp = assistant.single_turn(
+        "Lead vocal on Shure SM58 into Behringer X32 ringing at 350 Hz."
+    )
 
-    assert resp.content == "Bias-variance summary."
+    assert resp.content == "Trim X32 preamp to -18 dBFS and cut 350 Hz."
     assert resp.total_tokens == 40
     assert len(assistant.memory.get_messages()) == 1  # only system prompt
 
@@ -198,18 +207,18 @@ def test_single_turn_does_not_mutate_memory():
 def test_multi_turn_chat_passes_history_and_tracks_usage():
     client = MagicMock()
     client.chat.completions.create.side_effect = [
-        _fake_completion("First reply about scaling.", 30, 12),
-        _fake_completion("Second reply referencing Pipeline.", 55, 18),
+        _fake_completion("Pull M32 preamp down to -18 dBFS first.", 30, 12),
+        _fake_completion("Set kick HPF to 32 Hz and cut 300 Hz by -5 dB.", 55, 18),
     ]
 
     assistant = ChatAssistant(
         config=APIConfig(api_key="sk-test-12345678", model="gpt-4o-mini"),
-        system_prompt="System coach",
+        system_prompt="FOH sound engineer",
         client=client,
     )
 
-    r1 = assistant.chat("Why does scaling before split leak data?")
-    r2 = assistant.chat("Show me the Pipeline fix.")
+    r1 = assistant.chat("Beta 52A kick on Midas M32 is clipping red.")
+    r2 = assistant.chat("What HPF and mid-cut EQ should I apply next?")
 
     assert r1.turn_number == 1
     assert r2.turn_number == 2
@@ -310,17 +319,23 @@ def test_cli_demo_mock_mode_runs_cleanly(capsys):
 
     assert exit_code == 0
     assert "OFFLINE MOCK MODE (--mock)" in captured.out
-    assert "Multi-Turn Conversation with Sliding-Window Memory" in captured.out
+    assert "Multi-Turn Soundcheck Session with Sliding-Window Memory" in captured.out
     assert "Caught expected InvalidInputError" in captured.out
 
 
 def test_cli_single_mock_mode_and_missing_prompt(capsys):
     ok_code = cli_main(
-        ["--mode", "single", "--mock", "--prompt", "Explain bias-variance tradeoff."]
+        [
+            "--mode",
+            "single",
+            "--mock",
+            "--prompt",
+            "Lead vocal on Shure SM58 into Behringer X32 peaking at -6 dBFS.",
+        ]
     )
     ok_out = capsys.readouterr().out
     assert ok_code == 0
-    assert "Random Forests reduce variance" in ok_out
+    assert "-18 dBFS" in ok_out
 
     err_code = cli_main(["--mode", "single", "--mock"])
     err_out = capsys.readouterr().err
@@ -330,8 +345,8 @@ def test_cli_single_mock_mode_and_missing_prompt(capsys):
 
 def test_memory_clear_and_stats():
     mem = ConversationMemory(system_prompt="Persona", max_turns=4)
-    mem.add_user_message("What is overfitting?")
-    mem.add_assistant_message("Fitting training noise instead of general signal.")
+    mem.add_user_message("How do I stop wedge feedback?")
+    mem.add_assistant_message("Set -18 dBFS preamp gain and notch the ringing band.")
     mem.record_usage(prompt_tokens=18, completion_tokens=12, total_tokens=30)
 
     stats = mem.get_stats()

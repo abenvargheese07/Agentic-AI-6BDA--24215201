@@ -45,7 +45,7 @@ class APIConfig:
     api_key: str
     base_url: Optional[str] = None
     model: str = "gpt-4o-mini"
-    temperature: float = 0.4
+    temperature: float = 0.2
     max_tokens: int = 700
     provider: str = "openai"
     max_retries: int = 2
@@ -151,7 +151,7 @@ def load_api_config(env_path: Optional[Path] = None) -> APIConfig:
 
     default_max_tokens = "1200" if provider == "nvidia" else "700"
     try:
-        temperature = float(_get_setting("OPENAI_TEMPERATURE", "0.4") or "0.4")
+        temperature = float(_get_setting("OPENAI_TEMPERATURE", "0.2") or "0.2")
         max_tokens = int(
             _get_setting("OPENAI_MAX_TOKENS", default_max_tokens) or default_max_tokens
         )
