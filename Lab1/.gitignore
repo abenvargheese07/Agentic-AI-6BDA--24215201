@@ -1,0 +1,14 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# OS & editor artifacts
+.DS_Store

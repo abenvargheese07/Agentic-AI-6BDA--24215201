@@ -74,3 +74,36 @@ In my baseline configuration (`v1`), Live Sound Gain-Staging & EQ Troubleshooter
 ## 8. Responsible AI-Use Declaration
 
 AI drafting assistance was used to format Markdown tables, verify JSON schema structure, and cross-check evaluation formatting. All live-sound domain parameters (`-18 dBFS` nominal headroom, HPF/PEQ targets, Q-factor ranges), prompt iterations (`v1` -> `v2`), rubric criteria, and reflections were authored and reviewed for BDA403-6N coursework compliance. No API keys or proprietary console files are stored in this directory.
+
+---
+
+## How to run the chatbot
+
+1. Open a terminal in the `Lab1` folder and create/activate a virtual environment:
+
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+2. Install dependencies:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. Create a `.env` file with your Gemini API key (never commit `.env`; it is listed in `.gitignore`):
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Then replace `your_gemini_api_key_here` in `.env` with your Google AI Studio `GEMINI_API_KEY`.
+
+4. Launch the Streamlit app:
+
+   ```bash
+   streamlit run app.py
+   ```
+
+5. Use the sidebar dropdown to switch between `v1` (`gpt_config_v1.md`) and `v2_refined` (`gpt_config_v2_refined.md`), and click **Export chat** to save timestamped markdown transcripts to `chat_exports/`.
