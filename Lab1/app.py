@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 
 from dotenv import load_dotenv
 from google import genai
@@ -14,7 +15,8 @@ import streamlit as st
 BASE_DIR = Path(__file__).resolve().parent
 PERSONA_SPEC_PATH = BASE_DIR / "persona_spec.json"
 EXPORT_DIR = BASE_DIR / "chat_exports"
-DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_MODEL = "gemini-3.8-flash"
 
 VERSION_MAP = {
     "v1": ("v1", BASE_DIR / "gpt_config_v1.md"),
@@ -80,6 +82,14 @@ def build_gemini_history(messages: list[dict]) -> list[types.Content]:
     return history
 
 
+def is_transient_unavailable(exc: Exception) -> bool:
+    """Return True for temporary server-side 503/high-demand Gemini errors."""
+    code = getattr(exc, "code", None)
+    status = str(getattr(exc, "status", "")).upper()
+    msg = str(exc).upper()
+    return code == 503 or "503" in msg or "UNAVAILABLE" in status or "UNAVAILABLE" in msg
+
+
 def generate_reply(
     api_key: str,
     model_name: str,
@@ -87,19 +97,35 @@ def generate_reply(
     history_messages: list[dict],
     user_prompt: str,
     temperature: float = 0.2,
-) -> str:
-    """Send the user prompt with conversation history to Gemini and return reply text."""
+) -> tuple[str, str]:
+    """Send the user prompt with conversation history to Gemini, retrying 503 spikes."""
     client = genai.Client(api_key=api_key)
-    chat = client.chats.create(
-        model=model_name,
-        config=types.GenerateContentConfig(
-            system_instruction=system_prompt,
-            temperature=temperature,
-        ),
-        history=build_gemini_history(history_messages),
+    history = build_gemini_history(history_messages)
+    config = types.GenerateContentConfig(
+        system_instruction=system_prompt,
+        temperature=temperature,
     )
-    response = chat.send_message(user_prompt)
-    return (response.text or "").strip() or "(Empty response from Gemini.)"
+    candidates = [model_name]
+    backup = FALLBACK_MODEL if model_name == DEFAULT_MODEL else DEFAULT_MODEL
+    if backup not in candidates:
+        candidates.append(backup)
+
+    last_exc: Exception | None = None
+    for candidate in candidates:
+        for attempt in range(2):
+            try:
+                chat = client.chats.create(model=candidate, config=config, history=history)
+                response = chat.send_message(user_prompt)
+                text = (response.text or "").strip() or "(Empty response from Gemini.)"
+                return text, candidate
+            except Exception as exc:
+                last_exc = exc
+                if not is_transient_unavailable(exc):
+                    raise
+                if attempt == 0:
+                    time.sleep(1.5)
+    assert last_exc is not None
+    raise last_exc
 
 
 def export_chat(
@@ -198,7 +224,7 @@ def main() -> None:
             saved_path = export_chat(
                 st.session_state.messages,
                 selected_version,
-                model_name,
+                st.session_state.get("last_model", model_name),
                 spec["assistant_name"],
             )
             st.session_state.last_export = str(saved_path.relative_to(BASE_DIR))
@@ -249,7 +275,7 @@ def main() -> None:
         with st.chat_message("assistant"):
             with st.spinner("Diagnosing..."):
                 try:
-                    reply = generate_reply(
+                    reply, used_model = generate_reply(
                         api_key=api_key,
                         model_name=model_name,
                         system_prompt=system_prompt,
@@ -258,9 +284,15 @@ def main() -> None:
                         temperature=temperature,
                     )
                 except Exception as exc:
-                    st.error(f"Gemini API error: {exc}")
+                    if is_transient_unavailable(exc):
+                        st.error(
+                            "Gemini servers are temporarily busy (503 UNAVAILABLE). Wait a few seconds and send your message again."
+                        )
+                    else:
+                        st.error(f"Gemini API error: {exc}")
                     return
 
+        st.session_state.last_model = used_model
         st.session_state.messages.append({"role": "user", "content": prompt})
         st.session_state.messages.append({"role": "assistant", "content": reply})
         st.session_state.pop("last_export", None)
