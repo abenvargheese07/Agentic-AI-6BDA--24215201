@@ -1,166 +1,24 @@
-"""Streamlit chatbot for Lab 1 using runtime prompts and the Gemini API."""
+"""Streamlit chatbot UI for Lab 1 using runtime prompts and the Gemini API."""
 
-from datetime import datetime
-import json
+from __future__ import annotations
+
 import os
 from pathlib import Path
-import re
-import time
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 import streamlit as st
 
+from src import (
+    DEFAULT_MODEL,
+    VERSION_MAP,
+    build_system_prompt,
+    export_chat,
+    generate_reply,
+    load_persona_spec,
+)
+from src.gemini_client import is_transient_unavailable
+
 BASE_DIR = Path(__file__).resolve().parent
-PERSONA_SPEC_PATH = BASE_DIR / "persona_spec.json"
-EXPORT_DIR = BASE_DIR / "chat_exports"
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
-FALLBACK_MODEL = "gemini-3.8-flash"
-
-VERSION_MAP = {
-    "v1": ("v1", BASE_DIR / "gpt_config_v1.md"),
-    "v2_refined": ("v2", BASE_DIR / "gpt_config_v2_refined.md"),
-}
-
-
-def load_persona_spec() -> dict:
-    """Load persona metadata and conversation starters from persona_spec.json."""
-    return json.loads(PERSONA_SPEC_PATH.read_text(encoding="utf-8"))
-
-
-def parse_config_markdown(config_path: Path) -> tuple[str, str]:
-    """Extract Builder description and System Instructions block from a config markdown file."""
-    text = config_path.read_text(encoding="utf-8")
-    desc_match = re.search(r"\*\*Description:\*\*\s*`([^`]+)`", text, re.DOTALL)
-    description = desc_match.group(1).strip() if desc_match else ""
-
-    instr_match = re.search(
-        r"##\s*3\..*?```[^\n]*\n(.*?)\n```",
-        text,
-        re.DOTALL,
-    )
-    if not instr_match:
-        instr_match = re.search(
-            r"System Instructions.*?```[^\n]*\n(.*?)\n```",
-            text,
-            re.DOTALL,
-        )
-    instructions = instr_match.group(1).strip() if instr_match else ""
-    return description, instructions
-
-
-def build_system_prompt(spec: dict, version: str) -> tuple[str, str]:
-    """Build the runtime system prompt from persona_spec.json and the selected config file."""
-    spec_key, config_path = VERSION_MAP[version]
-    ver_meta = spec["versions"][spec_key]
-    description, instructions = parse_config_markdown(config_path)
-    spec_prompt = ver_meta.get("system_prompt", "").strip()
-
-    parts = [
-        f"Assistant: {spec['assistant_name']} — {spec['subtitle']}",
-        f"Profile: {version} ({ver_meta['label']})",
-    ]
-    if description:
-        parts.append(f"Description: {description}")
-    if instructions:
-        parts.append(instructions)
-    if spec_prompt and spec_prompt != instructions:
-        parts.append(spec_prompt)
-
-    return "\n\n".join(parts), ver_meta["label"]
-
-
-def build_gemini_history(messages: list[dict]) -> list[types.Content]:
-    """Convert stored Streamlit messages into Gemini Content turns."""
-    history = []
-    for msg in messages:
-        role = "user" if msg["role"] == "user" else "model"
-        history.append(
-            types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])])
-        )
-    return history
-
-
-def is_transient_unavailable(exc: Exception) -> bool:
-    """Return True for temporary server-side 503/high-demand Gemini errors."""
-    code = getattr(exc, "code", None)
-    status = str(getattr(exc, "status", "")).upper()
-    msg = str(exc).upper()
-    return code == 503 or "503" in msg or "UNAVAILABLE" in status or "UNAVAILABLE" in msg
-
-
-def generate_reply(
-    api_key: str,
-    model_name: str,
-    system_prompt: str,
-    history_messages: list[dict],
-    user_prompt: str,
-    temperature: float = 0.2,
-) -> tuple[str, str]:
-    """Send the user prompt with conversation history to Gemini, retrying 503 spikes."""
-    client = genai.Client(api_key=api_key)
-    history = build_gemini_history(history_messages)
-    config = types.GenerateContentConfig(
-        system_instruction=system_prompt,
-        temperature=temperature,
-    )
-    candidates = [model_name]
-    backup = FALLBACK_MODEL if model_name == DEFAULT_MODEL else DEFAULT_MODEL
-    if backup not in candidates:
-        candidates.append(backup)
-
-    last_exc: Exception | None = None
-    for candidate in candidates:
-        for attempt in range(2):
-            try:
-                chat = client.chats.create(model=candidate, config=config, history=history)
-                response = chat.send_message(user_prompt)
-                text = (response.text or "").strip() or "(Empty response from Gemini.)"
-                return text, candidate
-            except Exception as exc:
-                last_exc = exc
-                if not is_transient_unavailable(exc):
-                    raise
-                if attempt == 0:
-                    time.sleep(1.5)
-    assert last_exc is not None
-    raise last_exc
-
-
-def export_chat(
-    messages: list[dict],
-    version: str,
-    model_name: str,
-    assistant_name: str,
-) -> Path:
-    """Save the active conversation as a timestamped markdown file in chat_exports/."""
-    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    now = datetime.now()
-    stem = f"chat_{version}_{now.strftime('%Y%m%d_%H%M%S')}"
-    export_path = EXPORT_DIR / f"{stem}.md"
-    suffix = 1
-    while export_path.exists():
-        export_path = EXPORT_DIR / f"{stem}_{suffix}.md"
-        suffix += 1
-
-    lines = [
-        f"# {assistant_name} — Chat Export",
-        "",
-        f"- **Version:** `{version}`",
-        f"- **Config File:** `{VERSION_MAP[version][1].name}`",
-        f"- **Model:** `{model_name}`",
-        f"- **Exported At:** {now.strftime('%Y-%m-%d %H:%M:%S')}",
-        "",
-        "---",
-        "",
-    ]
-    for idx, msg in enumerate(messages, start=1):
-        speaker = "User" if msg["role"] == "user" else "Assistant"
-        lines.extend([f"### {idx}. {speaker}", "", msg["content"], ""])
-
-    export_path.write_text("\n".join(lines), encoding="utf-8")
-    return export_path
 
 
 def main() -> None:
@@ -170,10 +28,7 @@ def main() -> None:
     model_name = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     spec = load_persona_spec()
 
-    st.set_page_config(
-        page_title=spec["assistant_name"],
-        layout="centered",
-    )
+    st.set_page_config(page_title=spec["assistant_name"], layout="centered")
 
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -192,10 +47,11 @@ def main() -> None:
             st.session_state.prev_version = selected_version
             st.session_state.messages = []
             st.session_state.pop("last_export", None)
+            st.session_state.pop("last_model", None)
 
         system_prompt, version_label = build_system_prompt(spec, selected_version)
-        config_name = VERSION_MAP[selected_version][1].name
-        st.caption(f"Config: `{config_name}`")
+        config_rel = VERSION_MAP[selected_version][1].relative_to(BASE_DIR)
+        st.caption(f"Config: `{config_rel}`")
         st.caption(f"Profile: {version_label}")
         st.caption(f"Model: `{model_name}`")
 
@@ -218,6 +74,7 @@ def main() -> None:
         if clear_clicked:
             st.session_state.messages = []
             st.session_state.pop("last_export", None)
+            st.session_state.pop("last_model", None)
             st.rerun()
 
         if export_clicked and st.session_state.messages:
@@ -265,7 +122,6 @@ def main() -> None:
         disabled=not has_valid_key,
     )
     prompt = starter_prompt or user_input
-
     temperature = float(spec.get("recommended_parameters", {}).get("temperature", 0.2))
 
     if prompt:

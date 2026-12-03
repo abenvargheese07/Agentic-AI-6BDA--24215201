@@ -1,0 +1,6 @@
+# Normalize text line endings for clean cross-platform GitHub diffs
+* text=auto eol=lf
+
+# Keep notebook diffing clean and prevent binary image mangling
+*.ipynb text eol=lf
+*.png binary

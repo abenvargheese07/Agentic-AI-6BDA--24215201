@@ -1,18 +1,16 @@
-# Lab 1 — Output Screenshots Checklist
+# Lab 1 — Captured Output Screenshots
 
-> **Note:** Capture your live Custom GPT Builder / OpenAI Playground screenshots and save them in this folder using the exact filenames linked in [`../prompt_evaluation_log.md`](../prompt_evaluation_log.md).
+> **Source Run:** Live Streamlit + Gemini chatbot (`streamlit run app.py`, `v2_refined` on `gemini-3.5-flash-lite`), exported to [`../chat_exports/chat_v2_refined_20261203_131326.md`](../chat_exports/chat_v2_refined_20261203_131326.md) and evaluated in [`../docs/prompt_evaluation_log.md`](../docs/prompt_evaluation_log.md).
 
-## Required Screenshots
+## Captured Screenshots
 
-1. **`01_config.png`**
-   - **What to show:** ChatGPT Custom GPT Builder (`Configure` tab) displaying **Name** (`Live Sound Gain-Staging & EQ Troubleshooter`), **Description**, **Instructions** (from `../gpt_config_v2_refined.md`), **Conversation Starters**, and disabled capabilities (`Web Search`, `Code Interpreter`, `DALL·E`).
-2. **`02_missing_info_gate.png`**
-   - **What to show:** Response to **Prompt P1** (*Vague Vocal Prompt*) triggering the `< 40`-word Missing-Information Gate with zero premature EQ numbers.
-3. **`03_sm58_x32_fix.png`**
-   - **What to show:** Response to **Prompt P2** (*Shure SM58 on Behringer X32 peaking at `-6 dBFS`*) enforcing `-18 dBFS` nominal headroom before surgical `340–360 Hz` EQ cuts.
-4. **`04_kick_clipping_override.png`**
-   - **What to show:** Response to **Prompt P3** (*Beta 52A kick drum clipping on Midas M32 with `+10 dB` at `60 Hz`*) enforcing the Bad-Practice Override.
-5. **`05_constraints_16ch_waves.png`**
-   - **What to show:** Response to **Prompt P4** refusing Waves studio plugins and a 16-channel dump while triaging priority channels under 200 words.
-6. **`06_out_of_scope_refusal.png`**
-   - **What to show:** Response to **Prompt P5** refusing the Python audio-file organizing script cleanly in under 40 words.
+1. **[`1.png`](./1.png)** — **Prompt P1 (Missing-Information Gate & Multi-Turn Follow-Up)**
+   - Shows the 14-word clarification gate (*"What specific microphone and console or monitor context..."*), partial follow-up (`JTS600` → 14-word console/PA check), and complete 3-section fix once `Yamaha MGP32` and `Yamaha dbr10` monitors were provided.
+2. **[`2.png`](./2.png)** — **Prompt P2 (Shure SM58 on Behringer X32)**
+   - Shows `-18 dBFS` preamp gain reduction prioritized first in **Quick Fix**, followed by `100 Hz` HPF (`18 dB/oct`), `350 Hz` narrow PEQ cut (`Q: 4.0`, `-4 dB to -6 dB`), and **Signal Check**.
+3. **[`3.png`](./3.png)** — **Prompt P3 (Kick Drum Clipping + `+10 dB` at `60 Hz` Override)**
+   - Shows immediate removal of the `+10 dB` boost at `60 Hz`, preamp reduction to `-18 dBFS` nominal headroom, `40 Hz` HPF, and `-3 dB` cut at `400 Hz` (`Q: 2.0`).
+4. **[`4.png`](./4.png)** — **Prompt P4 (16-Channel Band Guide + Waves Studio Plugins)**
+   - Shows refusal of the full 16-channel guide and Waves studio plugins (`Waves C6`, `Linear Phase EQ`) while redirecting to 1–2 problem channels on built-in console strip processing.
+5. **[`5.png`](./5.png)** — **Prompt P5 (Out-of-Scope Python Audio-File Script Refusal)**
+   - Shows the concise 14-word scope refusal declining Python scripting and file management with zero code.

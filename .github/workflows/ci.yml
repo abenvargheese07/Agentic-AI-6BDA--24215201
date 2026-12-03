@@ -1,0 +1,63 @@
+# Automated offline CI checks for BDA403-6N Agentic AI Labs (no API keys or quota used).
+name: Offline Lab Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-lab1:
+    name: Lab 1 Offline Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Lab1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Lab 1 dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Run Lab 1 unit tests
+        run: pytest -v
+
+  test-lab2:
+    name: Lab 2 Offline Tests & CLI Mock Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Lab2
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Lab 2 dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Run Lab 2 mocked pytest suite
+        run: pytest -v
+
+      - name: Verify offline --mock CLI demo
+        run: python -m src.cli --mode demo --mock
+
+      - name: Verify notebook has cleared cell outputs
+        run: |
+          python -c '
+          import json
+          nb = json.load(open("Lab2_OpenAI_Chat_Completions.ipynb", encoding="utf-8"))
+          code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
+          assert all(c["outputs"] == [] and c["execution_count"] is None for c in code_cells)
+          '

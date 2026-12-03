@@ -33,9 +33,16 @@ class ConversationMemory:
         self.total_turns_completed = 0
 
     def add_user_message(self, content: str) -> None:
-        """Append a user message and apply sliding-window trimming."""
+        """Append a user message while keeping prior completed turn pairs intact."""
         self.messages.append({"role": "user", "content": content})
-        self.trim()
+        # Allow the active unanswered user prompt alongside `max_turns` completed pairs;
+        # drop oldest complete pairs if extra unclosed user messages pile up.
+        max_with_pending = self.max_turns * 2 + 1
+        history = self.messages[1:]
+        while len(history) > max_with_pending:
+            drop_count = 2 if len(history) >= 2 and history[0]["role"] == "user" and history[1]["role"] == "assistant" else 1
+            history = history[drop_count:]
+        self.messages = [self.messages[0]] + history
 
     def add_assistant_message(self, content: str) -> None:
         """Append an assistant reply, increment turn counter, and trim if needed."""
@@ -49,10 +56,16 @@ class ConversationMemory:
 
     def trim(self) -> None:
         """Retain the pinned system prompt plus at most `max_turns` recent turn pairs."""
+        # Each completed turn consists of 2 messages (user + assistant) after index 0.
         max_history_messages = self.max_turns * 2
         history = self.messages[1:]
         if len(history) > max_history_messages:
-            self.messages = [self.messages[0]] + history[-max_history_messages:]
+            history = history[-max_history_messages:]
+        # Never start trimmed history with an orphaned assistant message.
+        while history and history[0]["role"] != "user":
+            history = history[1:]
+        # Keep index 0 (system persona) pinned and retain the latest complete exchanges.
+        self.messages = [self.messages[0]] + history
 
     def clear(self) -> None:
         """Reset conversation history while preserving the pinned system prompt."""

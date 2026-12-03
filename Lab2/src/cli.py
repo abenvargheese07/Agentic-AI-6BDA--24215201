@@ -18,17 +18,24 @@ from .assistant import (
     ChatAssistant,
     InvalidInputError,
 )
-from .config import APIConfig, ConfigurationError, load_api_config, mask_api_key
+from .config import (
+    GEMINI_BASE_URL,
+    GEMINI_MODEL,
+    APIConfig,
+    ConfigurationError,
+    load_api_config,
+)
 
 
 class MockOpenAIClient:
     """Offline test double mimicking OpenAI's `client.chat.completions.create` API.
 
-    Used strictly when `--mock` is passed so students and graders can verify
-    single-turn, multi-turn memory, and exception-handling paths without an API key.
+    Used strictly when `--mock` is passed so users and tests can verify single-turn,
+    multi-turn memory, and exception-handling paths without spending Gemini quota.
     """
 
     def __init__(self) -> None:
+        """Expose a nested `chat.completions.create` interface matching the OpenAI SDK."""
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     def _create(
@@ -37,19 +44,22 @@ class MockOpenAIClient:
         messages: list[dict[str, str]],
         temperature: float = 0.2,
         max_tokens: int = 1200,
+        **_: Any,
     ) -> Any:
+        """Simulate Chat Completions responses or SDK exceptions based on test triggers."""
         user_messages = [m["content"] for m in messages if m["role"] == "user"]
         latest = user_messages[-1] if user_messages else ""
+        endpoint = f"{GEMINI_BASE_URL}chat/completions"
 
         if "__TRIGGER_AUTH_ERROR__" in latest:
-            req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+            req = httpx.Request("POST", endpoint)
             resp = httpx.Response(401, request=req)
             raise openai.AuthenticationError(
                 "Mock 401: Invalid API key provided.", response=resp, body=None
             )
 
         if "__TRIGGER_RATE_LIMIT__" in latest:
-            req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+            req = httpx.Request("POST", endpoint)
             resp = httpx.Response(429, request=req)
             raise openai.RateLimitError(
                 "Mock 429: Rate limit exceeded.", response=resp, body=None
@@ -61,7 +71,12 @@ class MockOpenAIClient:
 
         return SimpleNamespace(
             model=f"{model} (mock)",
-            choices=[SimpleNamespace(message=SimpleNamespace(content=reply))],
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content=reply),
+                    finish_reason="stop",
+                )
+            ],
             usage=SimpleNamespace(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -71,6 +86,7 @@ class MockOpenAIClient:
 
     @staticmethod
     def _build_reply(latest: str, history: list[str]) -> str:
+        """Generate deterministic Live Sound Troubleshooter responses for offline verification."""
         lower = latest.lower()
         if history:
             prior_topic = history[-1][:70]
@@ -123,11 +139,12 @@ class MockOpenAIClient:
 
 
 def build_assistant(mock: bool = False, max_turns: int = 10) -> ChatAssistant:
-    """Create a ChatAssistant backed by either MockOpenAIClient or live OpenAI config."""
+    """Create a `ChatAssistant` backed by either `MockOpenAIClient` or live Gemini config."""
     if mock:
         cfg = APIConfig(
             api_key="mock-key-0000",
-            model="gpt-4o-mini",
+            base_url=GEMINI_BASE_URL,
+            model=GEMINI_MODEL,
             temperature=0.2,
             provider="mock",
             max_retries=1,
@@ -160,39 +177,44 @@ def run_single(assistant: ChatAssistant, prompt: str) -> int:
 def run_demo(assistant: ChatAssistant, is_mock: bool) -> int:
     """Run automated verification across single-turn, multi-turn memory, and error handling."""
     mode_label = "OFFLINE MOCK MODE (--mock)" if is_mock else f"LIVE API ({assistant.config.provider})"
+    key_status = "configured (hidden)" if assistant.config.api_key else "not set"
     print("=" * 70)
     print(f"BDA403-6N Lab 2 Demo Run — {mode_label}")
-    print(f"Model: {assistant.config.model} | Key: {mask_api_key(assistant.config.api_key)}")
+    print(f"Model: {assistant.config.model} | Key: {key_status}")
     print("=" * 70)
 
-    # Part A: Single-turn queries
+    # Part A: Single-turn queries (stateless; should never alter ConversationMemory)
     print("\n[Part 1] Single-Turn Chat Completions (Stateless)")
     single_queries = [
         "My vocals sound muddy and keep feeding back during soundcheck. What EQ settings should I apply right now?",
         "Lead vocal on a Shure SM58 into a Behringer X32 peaking at -6 dBFS with 300-400 Hz wedge ringing. How do I fix it?",
     ]
-    for idx, query in enumerate(single_queries, start=1):
-        resp = assistant.single_turn(query)
-        print(f"\n--- Single Query {idx} ---")
-        print(f"User: {query}")
-        print(f"Assistant ({resp.model}, {resp.total_tokens} tokens):\n{resp.content}")
+    try:
+        for idx, query in enumerate(single_queries, start=1):
+            resp = assistant.single_turn(query)
+            print(f"\n--- Single Query {idx} ---")
+            print(f"User: {query}")
+            print(f"Assistant ({resp.model}, {resp.total_tokens} tokens):\n{resp.content}")
 
-    assert len(assistant.memory.get_messages()) == 1, "Single-turn mutated memory!"
+        assert len(assistant.memory.get_messages()) == 1, "Single-turn mutated memory!"
 
-    # Part B: Multi-turn conversation with memory
-    print("\n" + "=" * 70)
-    print("[Part 2] Multi-Turn Soundcheck Session with Sliding-Window Memory")
-    assistant.reset_memory()
-    turns = [
-        "I am running a Shure Beta 52A on kick drum into a Midas M32 for FOH. My preamp is clipping red and I boosted 60 Hz by +10 dB, but the PA sounds distorted.",
-        "After resetting the preamp gain to -18 dBFS nominal, what HPF and mid-cut EQ parameters should I apply on that kick channel?",
-        "Give me a fast post-edit signal check to verify before doors open.",
-    ]
-    for turn_prompt in turns:
-        resp = assistant.chat(turn_prompt)
-        print(f"\n--- Turn {resp.turn_number} ---")
-        print(f"User: {turn_prompt}")
-        print(f"Assistant ({resp.total_tokens} tokens):\n{resp.content}")
+        # Part B: Multi-turn conversation with bounded sliding-window memory
+        print("\n" + "=" * 70)
+        print("[Part 2] Multi-Turn Soundcheck Session with Sliding-Window Memory")
+        assistant.reset_memory()
+        turns = [
+            "I am running a Shure Beta 52A on kick drum into a Midas M32 for FOH. My preamp is clipping red and I boosted 60 Hz by +10 dB, but the PA sounds distorted.",
+            "After resetting the preamp gain to -18 dBFS nominal, what HPF and mid-cut EQ parameters should I apply on that kick channel?",
+            "Give me a fast post-edit signal check to verify before doors open.",
+        ]
+        for turn_prompt in turns:
+            resp = assistant.chat(turn_prompt)
+            print(f"\n--- Turn {resp.turn_number} ---")
+            print(f"User: {turn_prompt}")
+            print(f"Assistant ({resp.total_tokens} tokens):\n{resp.content}")
+    except AssistantError as exc:
+        print(f"\n[Error] {exc}", file=sys.stderr)
+        return 1
 
     stats = assistant.memory.get_stats()
     print(f"\nMemory Stats: {stats}")
@@ -272,9 +294,9 @@ def run_interactive_chat(assistant: ChatAssistant) -> int:
 
 
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
-    """Parse CLI arguments."""
+    """Parse command-line flags for execution mode, prompt, memory size, and mock mode."""
     parser = argparse.ArgumentParser(
-        description="BDA403-6N Lab 2 — OpenAI Chat Completions Assistant CLI"
+        description="BDA403-6N Lab 2 — Gemini Chat Completions Assistant CLI (OpenAI SDK)"
     )
     parser.add_argument(
         "--mode",
@@ -303,7 +325,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    """CLI entrypoint."""
+    """CLI entrypoint that builds the assistant and dispatches the requested run mode."""
     args = parse_args(argv)
     try:
         assistant = build_assistant(mock=args.mock, max_turns=args.max_turns)

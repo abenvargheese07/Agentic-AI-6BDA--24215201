@@ -2,7 +2,7 @@
 
 > **Iteration:** `v2` (Refined & Guardrailed Production Configuration)
 > **Persona:** Live Sound Gain-Staging & EQ Troubleshooter — Senior FOH & Monitor Sound Engineer
-> **Machine-Readable Mirror:** [`persona_spec.json`](./persona_spec.json) (shared directly with Lab 2's Python `ChatAssistant` for cross-lab consistency)
+> **Machine-Readable Mirror:** [`../persona_spec.json`](../persona_spec.json) (shared directly with Lab 2's Python `ChatAssistant` for cross-lab consistency)
 
 ---
 

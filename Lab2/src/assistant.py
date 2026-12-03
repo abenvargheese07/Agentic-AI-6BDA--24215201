@@ -1,4 +1,4 @@
-"""OpenAI Chat Completions assistant with conversational memory and exception handling."""
+"""Gemini Chat Completions assistant (via OpenAI SDK) with memory and error handling."""
 
 from __future__ import annotations
 
@@ -9,11 +9,17 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import openai
-from openai import OpenAI
 
-from .config import APIConfig, load_api_config
+from .config import (
+    GEMINI_BASE_URL,
+    GEMINI_MODEL,
+    APIConfig,
+    create_openai_client,
+    load_api_config,
+)
 from .memory import ConversationMemory
 
+# Embedded copy of the Lab 1 v2 system prompt so Lab 2 works standalone even if Lab 1 is absent.
 _FALLBACK_SYSTEM_PROMPT = (
     "You are Live Sound Gain-Staging & EQ Troubleshooter, a senior FOH and monitor sound "
     "engineer with 15+ years of experience on digital mixing consoles (Behringer X32, Midas M32, "
@@ -37,7 +43,7 @@ _FALLBACK_SYSTEM_PROMPT = (
 
 
 def load_default_system_prompt(persona_path: Optional[Path] = None) -> str:
-    """Load the refined v2 Live Sound Troubleshooter prompt from Lab1/persona_spec.json if present."""
+    """Load the refined v2 Live Sound Troubleshooter prompt from `Lab1/persona_spec.json` if present."""
     candidates = []
     if persona_path is not None:
         candidates.append(persona_path)
@@ -69,7 +75,7 @@ class InvalidInputError(AssistantError):
 
 
 class AuthenticationFailureError(AssistantError):
-    """Raised on HTTP 401 authentication failure."""
+    """Raised when Gemini rejects the API key or lacks authorization (401/403)."""
 
 
 class RateLimitExceededError(AssistantError):
@@ -85,7 +91,7 @@ class ConnectionFailureError(AssistantError):
 
 
 class APIResponseError(AssistantError):
-    """Raised on unexpected non-200 HTTP status codes from the API."""
+    """Raised on unexpected API errors or empty completion payloads."""
 
 
 @dataclass(frozen=True)
@@ -102,7 +108,7 @@ class AssistantResponse:
 
 
 class ChatAssistant:
-    """Conversational AI assistant powered by the OpenAI Chat Completions API."""
+    """Conversational AI assistant powered by Gemini's OpenAI-compatible Chat Completions API."""
 
     def __init__(
         self,
@@ -112,18 +118,23 @@ class ChatAssistant:
         client: Optional[Any] = None,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> None:
-        """Initialize the assistant with credentials, persona memory, and an OpenAI client.
+        """Initialize the assistant with credentials, sliding-window memory, and an OpenAI client.
 
         Args:
-            config: Validated APIConfig. Loaded from Colab/env if omitted (when no client given).
+            config: Validated `APIConfig`. Loaded from `.env`/environment if omitted when no client is passed.
             system_prompt: System persona prompt. Defaults to Lab 1 Live Sound Troubleshooter v2.
-            max_turns: Sliding window size for multi-turn memory.
-            client: Optional pre-built OpenAI-compatible client (useful for unit tests/mocking).
-            sleep_fn: Injectable sleep callback for retry backoff testing.
+            max_turns: Maximum recent (user, assistant) turn pairs kept in memory.
+            client: Optional pre-built OpenAI-compatible client (used for tests or `--mock`).
+            sleep_fn: Injectable sleep callback for deterministic retry backoff testing.
         """
         if config is None:
             if client is not None:
-                config = APIConfig(api_key="injected-client", model="gpt-4o-mini")
+                # Avoid loading `.env` when a test double or mock client is injected directly.
+                config = APIConfig(
+                    api_key="injected-client",
+                    base_url=GEMINI_BASE_URL,
+                    model=GEMINI_MODEL,
+                )
             else:
                 config = load_api_config()
 
@@ -139,18 +150,8 @@ class ChatAssistant:
             max_turns=max_turns,
         )
 
-        if client is not None:
-            self.client = client
-        else:
-            client_kwargs: dict[str, Any] = {
-                "api_key": self.config.api_key,
-                "timeout": self.config.timeout_seconds,
-                # Disable internal SDK retries so our explicit backoff handler is deterministic.
-                "max_retries": 0,
-            }
-            if self.config.base_url:
-                client_kwargs["base_url"] = self.config.base_url
-            self.client = OpenAI(**client_kwargs)
+        # Reuse injected mock client if provided; otherwise construct the Gemini OpenAI client.
+        self.client = client if client is not None else create_openai_client(self.config)
 
     @staticmethod
     def _validate_prompt(prompt: str) -> str:
@@ -190,21 +191,20 @@ class ChatAssistant:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> AssistantResponse:
-        """Execute a stateful multi-turn completion using ConversationMemory.
+        """Execute a stateful multi-turn completion using `ConversationMemory`.
 
-        Memory is updated only after the API call succeeds so failed requests never
-        corrupt conversation history with unanswered user turns.
+        Memory is committed only after the API call succeeds so failed requests never
+        leave unanswered user turns in conversation history.
         """
         cleaned = self._validate_prompt(user_message)
-        prospective_messages = self.memory.get_messages() + [
-            {"role": "user", "content": cleaned}
-        ]
-        # Respect max_turns window before sending if memory was modified externally.
+        history = self.memory.get_messages()[1:]
+        # Respect the max_turns window of prior completed turns before appending the new prompt.
         max_history = self.memory.max_turns * 2
-        if len(prospective_messages) - 1 > max_history:
-            prospective_messages = [prospective_messages[0]] + prospective_messages[
-                -max_history:
-            ]
+        if len(history) > max_history:
+            history = history[-max_history:]
+        while history and history[0]["role"] != "user":
+            history = history[1:]
+        prospective_messages = [self.memory.get_messages()[0], *history, {"role": "user", "content": cleaned}]
 
         next_turn = self.memory.total_turns_completed + 1
         response = self._call_with_handling(
@@ -214,6 +214,7 @@ class ChatAssistant:
             turn_number=next_turn,
         )
 
+        # Commit turn and token accounting only after receiving a valid completion.
         self.memory.add_user_message(cleaned)
         self.memory.add_assistant_message(response.content)
         self.memory.record_usage(
@@ -224,7 +225,7 @@ class ChatAssistant:
         return response
 
     def reset_memory(self) -> None:
-        """Clear multi-turn conversation history while keeping the system persona."""
+        """Clear multi-turn conversation history while keeping the pinned system persona."""
         self.memory.clear()
 
     def _call_with_handling(
@@ -234,7 +235,7 @@ class ChatAssistant:
         max_tokens: Optional[int],
         turn_number: int,
     ) -> AssistantResponse:
-        """Invoke chat.completions.create with exponential backoff and SDK error mapping."""
+        """Invoke `chat.completions.create` with retry backoff and friendly error mapping."""
         effective_temp = (
             self.config.temperature if temperature is None else float(temperature)
         )
@@ -257,20 +258,37 @@ class ChatAssistant:
 
             except openai.AuthenticationError as exc:
                 raise AuthenticationFailureError(
-                    "Authentication failed (401): verify your OPENAI_API_KEY and provider settings."
+                    "Authentication failed (401): invalid GEMINI_API_KEY. "
+                    "Please check your `.env` file or environment variable."
+                ) from exc
+
+            except openai.PermissionDeniedError as exc:
+                raise AuthenticationFailureError(
+                    "Access denied (403): your GEMINI_API_KEY does not have permission "
+                    "for this Gemini model or endpoint."
                 ) from exc
 
             except openai.BadRequestError as exc:
+                # Gemini's compatibility endpoint can report invalid API keys with HTTP 400.
+                detail_lower = str(exc).lower()
+                if "api key" in detail_lower or "api_key" in detail_lower:
+                    raise AuthenticationFailureError(
+                        "Authentication failed: invalid GEMINI_API_KEY. "
+                        "Please check your `.env` file or environment variable."
+                    ) from exc
                 raise InvalidRequestError(
-                    f"Bad request (400): check model name '{self.config.model}' or parameters. Details: {exc}"
+                    f"Bad request (400): please verify model name '{self.config.model}' "
+                    f"or request parameters. Details: {exc}"
                 ) from exc
 
             except openai.RateLimitError as exc:
                 if attempt < attempts - 1:
+                    # Exponential backoff (1s, 2s, 4s...) before retrying transient rate limits.
                     self._sleep(float(2**attempt))
                     continue
                 raise RateLimitExceededError(
-                    "Rate limit exceeded (429) after retries. Wait briefly or check API quota."
+                    "Rate limit exceeded (429) after retries. Please wait briefly and try again, "
+                    "or check your Gemini API quota."
                 ) from exc
 
             except openai.APITimeoutError as exc:
@@ -278,7 +296,8 @@ class ChatAssistant:
                     self._sleep(float(2**attempt))
                     continue
                 raise ConnectionFailureError(
-                    f"Request timed out after {self.config.timeout_seconds}s: {exc}"
+                    f"Request timed out after {self.config.timeout_seconds}s while contacting "
+                    "the Gemini API. Please check your network and try again."
                 ) from exc
 
             except openai.APIConnectionError as exc:
@@ -286,12 +305,29 @@ class ChatAssistant:
                     self._sleep(float(2**attempt))
                     continue
                 raise ConnectionFailureError(
-                    f"Could not connect to API endpoint: {exc}"
+                    "Could not connect to the Gemini API endpoint. "
+                    "Please check your internet connection and try again."
                 ) from exc
 
             except openai.APIStatusError as exc:
+                if exc.status_code >= 500 and attempt < attempts - 1:
+                    # Retry transient 5xx server/capacity errors (e.g., Gemini 503 overload).
+                    self._sleep(float(2**attempt))
+                    continue
+                if exc.status_code == 503:
+                    raise APIResponseError(
+                        "Gemini API is temporarily overloaded or unavailable (HTTP 503) after retries. "
+                        "Please wait briefly and try again, or set GEMINI_MODEL in .env to another "
+                        "supported model (for example, gemini-3.8-flash or gemini-3.5-flash-lite)."
+                    ) from exc
                 raise APIResponseError(
-                    f"API returned HTTP {exc.status_code}: {exc}"
+                    f"Gemini API returned an unexpected error (HTTP {exc.status_code}). "
+                    f"Please try again later. Details: {exc}"
+                ) from exc
+
+            except openai.APIError as exc:
+                raise APIResponseError(
+                    f"Unexpected Gemini API error: {exc}"
                 ) from exc
 
         raise APIResponseError("Unexpected retry termination while calling Chat Completions.")
@@ -305,7 +341,7 @@ class ChatAssistant:
         """Extract assistant text and token usage safely from a ChatCompletion object."""
         choices = getattr(completion, "choices", None) or []
         if not choices:
-            raise APIResponseError("API returned an empty choices list.")
+            raise APIResponseError("Gemini API returned an empty choices list.")
 
         message = getattr(choices[0], "message", None)
         content = getattr(message, "content", None)
@@ -313,10 +349,10 @@ class ChatAssistant:
             finish_reason = getattr(choices[0], "finish_reason", None)
             if finish_reason == "length":
                 raise APIResponseError(
-                    "API returned empty content because token limit was reached during "
-                    "reasoning/generation (finish_reason='length'). Increase OPENAI_MAX_TOKENS."
+                    "Gemini API returned empty content because the token limit was reached during "
+                    "reasoning/generation (finish_reason='length'). Increase GEMINI_MAX_TOKENS."
                 )
-            raise APIResponseError("API returned an empty response message.")
+            raise APIResponseError("Gemini API returned an empty response message.")
 
         usage = getattr(completion, "usage", None)
         prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
@@ -327,7 +363,7 @@ class ChatAssistant:
 
         return AssistantResponse(
             content=content.strip(),
-            model=str(getattr(completion, "model", self.config.model)),
+            model=str(getattr(completion, "model", None) or self.config.model),
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,

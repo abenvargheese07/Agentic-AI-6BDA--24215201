@@ -1,14 +1,25 @@
-# Environment & secrets
+# Secrets and local environment (never commit real keys)
 .env
 .env.*
 !.env.example
+.streamlit/secrets.toml
 
-# Python & virtual environments
+# Virtual environments
 .venv/
 venv/
+
+# Python, test caches, and coverage
 __pycache__/
 *.py[cod]
-*.egg-info/
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
 
-# OS & editor artifacts
+# Jupyter / Colab checkpoints
+.ipynb_checkpoints/
+
+# OS & editor metadata
 .DS_Store
+.vscode/
+.idea/

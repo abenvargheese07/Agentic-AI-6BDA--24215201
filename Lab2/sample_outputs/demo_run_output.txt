@@ -1,24 +1,25 @@
 # =============================================================================
 # Generated in offline --mock verification mode (no external API calls made).
-# To run against a live OpenAI-compatible API, configure .env and execute:
+# To run against Google Gemini's OpenAI-compatible API, add GEMINI_API_KEY
+# to .env and execute:
 #   python -m src.cli --mode demo
 # =============================================================================
 
 ======================================================================
 BDA403-6N Lab 2 Demo Run — OFFLINE MOCK MODE (--mock)
-Model: gpt-4o-mini | Key: mock-...0000
+Model: gemini-4-hydrogen | Key: configured (hidden)
 ======================================================================
 
 [Part 1] Single-Turn Chat Completions (Stateless)
 
 --- Single Query 1 ---
 User: My vocals sound muddy and keep feeding back during soundcheck. What EQ settings should I apply right now?
-Assistant (gpt-4o-mini (mock), 637 tokens):
+Assistant (gemini-4-hydrogen (mock), 637 tokens):
 Before I give gain or EQ numbers, what microphone is the vocalist using, and which console and monitoring setup (FOH mains, floor wedges, or IEMs) are you running?
 
 --- Single Query 2 ---
 User: Lead vocal on a Shure SM58 into a Behringer X32 peaking at -6 dBFS with 300-400 Hz wedge ringing. How do I fix it?
-Assistant (gpt-4o-mini (mock), 697 tokens):
+Assistant (gemini-4-hydrogen (mock), 697 tokens):
 1. **Quick Fix** — Pull the Behringer X32 channel preamp gain down immediately before cutting EQ to stop wedge overload.
 2. **Parameter Adjustments** — Gain: reduce 6-10 dB to hit -18 dBFS nominal | HPF: 100-120 Hz | Frequency: 350 Hz | Q: 5.0 | dB: -4 to -6 dB cut.
 3. **Signal Check** — Test a strong vocal phrase at -18 dBFS and nudge the wedge send +2 dB briefly to confirm feedback margin.
@@ -54,7 +55,7 @@ Memory Stats: {'active_messages': 7, 'active_history_messages': 6, 'max_turns': 
 ======================================================================
 [Part 3] Exception Handling Demonstration
 Caught expected InvalidInputError: Prompt cannot be empty. Please enter a question.
-Caught expected Auth Error wrapper: Authentication failed (401): verify your OPENAI_API_KEY and provider settings.
-Caught expected Rate Limit wrapper (after retry): Rate limit exceeded (429) after retries. Wait briefly or check API quota.
+Caught expected Auth Error wrapper: Authentication failed (401): invalid GEMINI_API_KEY. Please check your `.env` file or environment variable.
+Caught expected Rate Limit wrapper (after retry): Rate limit exceeded (429) after retries. Please wait briefly and try again, or check your Gemini API quota.
 
 Demo completed successfully.

@@ -1,4 +1,4 @@
-"""BDA403-6N Lab 2: OpenAI API Chat Completions package."""
+"""BDA403-6N Lab 2: Gemini Chat Completions package powered by the OpenAI Python SDK."""
 
 from .assistant import (
     APIResponseError,
@@ -12,9 +12,18 @@ from .assistant import (
     RateLimitExceededError,
     load_default_system_prompt,
 )
-from .config import APIConfig, ConfigurationError, PROVIDER_PRESETS, load_api_config, mask_api_key
+from .config import (
+    GEMINI_BASE_URL,
+    GEMINI_MODEL,
+    APIConfig,
+    ConfigurationError,
+    create_openai_client,
+    load_api_config,
+    mask_api_key,
+)
 from .memory import ConversationMemory
 
+# Re-export public package symbols so callers can import directly from `src`.
 __all__ = [
     "APIConfig",
     "APIResponseError",
@@ -25,10 +34,12 @@ __all__ = [
     "ConfigurationError",
     "ConnectionFailureError",
     "ConversationMemory",
+    "GEMINI_BASE_URL",
+    "GEMINI_MODEL",
     "InvalidInputError",
     "InvalidRequestError",
-    "PROVIDER_PRESETS",
     "RateLimitExceededError",
+    "create_openai_client",
     "load_api_config",
     "load_default_system_prompt",
     "mask_api_key",
