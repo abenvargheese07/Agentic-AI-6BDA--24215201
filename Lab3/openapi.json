@@ -117,7 +117,19 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "Student ID to look up (case-insensitive, e.g., S001).",
               "title": "Student Id"
+            },
+            "description": "Student ID to look up (case-insensitive, e.g., S001).",
+            "examples": {
+              "valid_student": {
+                "summary": "Valid student (S001)",
+                "value": "S001"
+              },
+              "missing_student": {
+                "summary": "Unknown student (404 test)",
+                "value": "S999"
+              }
             }
           }
         ],
