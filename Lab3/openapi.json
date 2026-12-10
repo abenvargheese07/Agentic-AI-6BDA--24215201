@@ -1,0 +1,945 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Student Performance Analysis API",
+    "description": "Local FastAPI service for exploring synthetic student academic records, auditing missing values, detecting outliers (IQR / Z-score), and categorizing performance.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "General"
+        ],
+        "summary": "Service welcome and endpoint index",
+        "description": "Return a welcome message and a directory of main API endpoints.",
+        "operationId": "read_root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelcomeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/students": {
+      "get": {
+        "tags": [
+          "Students"
+        ],
+        "summary": "List students with optional filtering",
+        "description": "Return all students, optionally filtered by minimum average score and capped by limit.",
+        "operationId": "list_students_students_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 500,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum number of student records to return (1\u2013500).",
+              "title": "Limit"
+            },
+            "description": "Maximum number of student records to return (1\u2013500)."
+          },
+          {
+            "name": "min_score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 100,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Minimum average subject score across math, science, and english (0\u2013100).",
+              "title": "Min Score"
+            },
+            "description": "Minimum average subject score across math, science, and english (0\u2013100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentsListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/students/{student_id}": {
+      "get": {
+        "tags": [
+          "Students"
+        ],
+        "summary": "Get one student by ID",
+        "description": "Look up a single student by student_id (case-insensitive) or raise 404.",
+        "operationId": "get_student_students__student_id__get",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Student Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentRecord"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Student not found",
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Student with ID 'S999' was not found."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analysis/summary": {
+      "get": {
+        "tags": [
+          "Analysis"
+        ],
+        "summary": "Descriptive statistics for numeric columns",
+        "description": "Compute count, mean, median, std, min, and max for every numeric column.",
+        "operationId": "analysis_summary_analysis_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analysis/missing-values": {
+      "get": {
+        "tags": [
+          "Analysis"
+        ],
+        "summary": "Missing value counts and percentages per column",
+        "description": "Report how many values are missing (count and %) in every column of the dataset.",
+        "operationId": "analysis_missing_values_analysis_missing_values_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingValuesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analysis/outliers": {
+      "post": {
+        "tags": [
+          "Analysis"
+        ],
+        "summary": "Detect outliers using IQR or Z-score",
+        "description": "Detect outliers in a numeric column using either IQR fences or 3-sigma Z-score.",
+        "operationId": "detect_outliers_analysis_outliers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutlierRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutlierResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown or non-numeric column name",
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Unknown column 'age'. Available numeric columns: attendance_percent, study_hours_per_week, math_score, science_score, english_score."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analysis/performance": {
+      "post": {
+        "tags": [
+          "Analysis"
+        ],
+        "summary": "Evaluate student average and performance category",
+        "description": "Compute subject average and classify performance into Excellent, Good, Average, or At Risk.",
+        "operationId": "evaluate_performance_analysis_performance_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PerformanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ColumnMissingInfo": {
+        "properties": {
+          "missing_count": {
+            "type": "integer",
+            "title": "Missing Count"
+          },
+          "missing_percent": {
+            "type": "number",
+            "title": "Missing Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "missing_count",
+          "missing_percent"
+        ],
+        "title": "ColumnMissingInfo",
+        "description": "Missing value count and percentage for one column."
+      },
+      "ColumnSummary": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Std"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "mean",
+          "median",
+          "std",
+          "min",
+          "max"
+        ],
+        "title": "ColumnSummary",
+        "description": "Descriptive statistics for a single numeric column."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MissingValuesResponse": {
+        "properties": {
+          "total_rows": {
+            "type": "integer",
+            "title": "Total Rows"
+          },
+          "total_missing_values": {
+            "type": "integer",
+            "title": "Total Missing Values"
+          },
+          "columns": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ColumnMissingInfo"
+            },
+            "type": "object",
+            "title": "Columns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_rows",
+          "total_missing_values",
+          "columns"
+        ],
+        "title": "MissingValuesResponse",
+        "description": "Missing-value breakdown for every column in the dataset.",
+        "example": {
+          "columns": {
+            "attendance_percent": {
+              "missing_count": 5,
+              "missing_percent": 5.0
+            },
+            "student_id": {
+              "missing_count": 0,
+              "missing_percent": 0.0
+            }
+          },
+          "total_missing_values": 20,
+          "total_rows": 100
+        }
+      },
+      "OutlierItem": {
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "title": "Student Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "z_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "student_id",
+          "name",
+          "value"
+        ],
+        "title": "OutlierItem",
+        "description": "Single flagged outlier student record."
+      },
+      "OutlierRequest": {
+        "properties": {
+          "column": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Column",
+            "description": "Numeric column name to inspect."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "iqr",
+              "zscore"
+            ],
+            "title": "Method",
+            "description": "Outlier detection rule: 'iqr' (1.5*IQR fence) or 'zscore' (|z| > 3.0).",
+            "default": "iqr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "column"
+        ],
+        "title": "OutlierRequest",
+        "description": "Input payload specifying which numeric column and outlier method to run.",
+        "example": {
+          "column": "attendance_percent",
+          "method": "iqr"
+        }
+      },
+      "OutlierResponse": {
+        "properties": {
+          "column": {
+            "type": "string",
+            "title": "Column"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "iqr",
+              "zscore"
+            ],
+            "title": "Method"
+          },
+          "outlier_count": {
+            "type": "integer",
+            "title": "Outlier Count"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Thresholds"
+          },
+          "outliers": {
+            "items": {
+              "$ref": "#/components/schemas/OutlierItem"
+            },
+            "type": "array",
+            "title": "Outliers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "column",
+          "method",
+          "outlier_count",
+          "thresholds",
+          "outliers"
+        ],
+        "title": "OutlierResponse",
+        "description": "Detected outliers together with the exact thresholds applied.",
+        "example": {
+          "column": "attendance_percent",
+          "method": "iqr",
+          "outlier_count": 2,
+          "outliers": [
+            {
+              "name": "Priya Verma",
+              "student_id": "S015",
+              "value": 12.0
+            }
+          ],
+          "thresholds": {
+            "iqr": 10.7,
+            "lower_bound": 62.45,
+            "q1": 78.5,
+            "q3": 89.2,
+            "upper_bound": 105.25
+          }
+        }
+      },
+      "PerformanceRequest": {
+        "properties": {
+          "attendance_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Attendance Percent",
+            "description": "Attendance percentage (0\u2013100)."
+          },
+          "study_hours_per_week": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Study Hours Per Week",
+            "description": "Weekly study hours (>= 0)."
+          },
+          "math_score": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Math Score",
+            "description": "Math score (0\u2013100)."
+          },
+          "science_score": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Science Score",
+            "description": "Science score (0\u2013100)."
+          },
+          "english_score": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "English Score",
+            "description": "English score (0\u2013100)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "attendance_percent",
+          "study_hours_per_week",
+          "math_score",
+          "science_score",
+          "english_score"
+        ],
+        "title": "PerformanceRequest",
+        "description": "Student metrics validated before computing average score and risk category.",
+        "example": {
+          "attendance_percent": 88.0,
+          "english_score": 79.0,
+          "math_score": 84.0,
+          "science_score": 80.0,
+          "study_hours_per_week": 16.0
+        }
+      },
+      "PerformanceResponse": {
+        "properties": {
+          "average_score": {
+            "type": "number",
+            "title": "Average Score"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Excellent",
+              "Good",
+              "Average",
+              "At Risk"
+            ],
+            "title": "Category"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "average_score",
+          "category",
+          "explanation"
+        ],
+        "title": "PerformanceResponse",
+        "description": "Calculated average, performance tier, and short viva-friendly explanation.",
+        "example": {
+          "average_score": 81.0,
+          "category": "Good",
+          "explanation": "Average score is 81.0% with 88.0% attendance and 16.0 study hrs/week, showing solid academic standing."
+        }
+      },
+      "StudentRecord": {
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "title": "Student Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "gender": {
+            "type": "string",
+            "title": "Gender"
+          },
+          "attendance_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Percent"
+          },
+          "study_hours_per_week": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Study Hours Per Week"
+          },
+          "math_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Math Score"
+          },
+          "science_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Science Score"
+          },
+          "english_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "English Score"
+          },
+          "final_grade": {
+            "type": "string",
+            "title": "Final Grade"
+          },
+          "average_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "student_id",
+          "name",
+          "gender",
+          "final_grade"
+        ],
+        "title": "StudentRecord",
+        "description": "Represents one student row, converting CSV missing values to JSON null."
+      },
+      "StudentsListResponse": {
+        "properties": {
+          "total_matched": {
+            "type": "integer",
+            "title": "Total Matched"
+          },
+          "returned": {
+            "type": "integer",
+            "title": "Returned"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/StudentRecord"
+            },
+            "type": "array",
+            "title": "Students"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_matched",
+          "returned",
+          "students"
+        ],
+        "title": "StudentsListResponse",
+        "description": "Paginated/filtered list of student records.",
+        "example": {
+          "returned": 1,
+          "students": [
+            {
+              "attendance_percent": 86.3,
+              "average_score": 76.13,
+              "english_score": 61.4,
+              "final_grade": "B",
+              "gender": "Female",
+              "math_score": 83.1,
+              "name": "Aarohi Nair",
+              "science_score": 83.9,
+              "student_id": "S001",
+              "study_hours_per_week": 11.3
+            }
+          ],
+          "total_matched": 1
+        }
+      },
+      "SummaryResponse": {
+        "properties": {
+          "total_rows": {
+            "type": "integer",
+            "title": "Total Rows"
+          },
+          "numeric_summary": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ColumnSummary"
+            },
+            "type": "object",
+            "title": "Numeric Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_rows",
+          "numeric_summary"
+        ],
+        "title": "SummaryResponse",
+        "description": "Descriptive statistics across all numeric columns in the dataset.",
+        "example": {
+          "numeric_summary": {
+            "math_score": {
+              "count": 95,
+              "max": 98.0,
+              "mean": 74.8,
+              "median": 75.5,
+              "min": 8.0,
+              "std": 11.9
+            }
+          },
+          "total_rows": 100
+        }
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WelcomeResponse": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "docs_url": {
+            "type": "string",
+            "title": "Docs Url"
+          },
+          "endpoints": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Endpoints"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "docs_url",
+          "endpoints"
+        ],
+        "title": "WelcomeResponse",
+        "description": "Root welcome payload listing the available API endpoints.",
+        "example": {
+          "docs_url": "/docs",
+          "endpoints": {
+            "GET /analysis/missing-values": "Missing value counts and percentages per column",
+            "GET /analysis/summary": "Descriptive statistics for numeric columns",
+            "GET /students": "List students with optional limit and min_score filters",
+            "GET /students/{student_id}": "Fetch a single student by student_id",
+            "POST /analysis/outliers": "Detect numeric outliers using IQR or Z-score",
+            "POST /analysis/performance": "Compute average score and performance category"
+          },
+          "message": "Welcome to the Student Performance Analysis API."
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "General",
+      "description": "Service welcome message and endpoint directory."
+    },
+    {
+      "name": "Students",
+      "description": "Browse and filter student records loaded from CSV."
+    },
+    {
+      "name": "Analysis",
+      "description": "Statistical summaries, missing-data audit, outliers, and performance scoring."
+    }
+  ]
+}
